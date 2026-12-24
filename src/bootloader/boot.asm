@@ -1,144 +1,114 @@
-ORG 0x7C00
+ORG 0x7c00
+
 BITS 16
 
-start:
-    JMP SHORT main
-    NOP
-;#####################################################
-; BIOS Parameter Block (BPB)
-;#####################################################
-;#####################################################
-bdb_oem:        DB      'MSWIN4.1'
-bdb_bytes_per_sector:       DW      512
-bdb_sectors_per_cluster:    DB      1
-bdb_reserved_sectors:       DW      1
-bdb_fat_counts:             DB      2
-bdb_root_dir_entries:       DW      224
-bdb_total_sectors:          DW      2880
-bdb_media_descriptor:       DB      0xF0
-bdb_sectors_per_fat:        DW      9
-bdb_sectors_per_track:      DW      18
-bdb_heads:                  DW      2
-bdb_hidden_sectors:         DD      0
-bdb_large_sector_count:     DD      0
+codeSection:
+    JMP SHORT main         ; Offset 0x0000
+    NOP                     ; Offset 0x0002
 
-ebr_drive_number:          DB      0
-ebr_reserved:              DB      0
-ebr_signature:            DB      0x29
-ebr_volume_id:             DD      0x12345678
-ebr_volume_label:          DB      'BUZZ_OS    '
-ebr_file_system_type:      DB      'FAT12   '
-;#####################################################
-;#####################################################
-;#####################################################
 
-; Bootloader code starts here
+; #########################################
+; # BIOS parameter Block (BPB) structure ##
+; #########################################
+_BIOS_Parameter_Block:
+    bpb_oem_name:       ; Offset 0x0003       #
+        db 'MKDOSFS '
+    bpb_bytes_per_sector:   ; Offset 0x000B   #
+        dw 512
+
+    bpb_sectors_per_cluster: ; Offset 0x000D  #
+        db 1
+
+    bpb_reserved_sectors: ; Offset 0x000E     #
+        dw 1
+
+    bpb_number_of_fats: ; Offset 0x0010       #
+        db 2
+
+    bpb_root_entries: ; Offset 0x0011         #
+        dw 224
+
+    bpb_total_sectors: ; Offset 0x0013        #
+        dw 2880
+
+    bpb_media: ; Offset 0x0015                #
+        db 0xF0
+
+    bpb_sectors_per_fat: ; Offset 0x0016      #
+        dw 9
+
+    bpb_sectors_per_track: ; Offset 0x0018    #
+        dw 18
+
+    bpb_heads: ; Offset 0x001A                #
+        dw 2
+
+    bpb_hidden_sectors: ; Offset 0x001C       #
+        dd 0
+
+    bpb_total_sectors_large: ; Offset 0x0020  #
+        dd 0
+
+    ; # Extended Boot record (EBR) structure ##
+
+    _extended_boot_record_section:
+        ebr_drive_number: ; Offset 0x0024         #
+            db 0
+
+        ebr_reserved1: ; Offset 0x0025            #
+            db 0
+
+        ebr_boot_signature: ; Offset 0x0026       #
+            db 0x29
+
+        ebr_volume_id: ; Offset 0x0027            #
+            dd 0x12345678
+
+        ebr_volume_label: ; Offset 0x002B         #
+            db 'FUDU FAT12 '
+
+        ebr_file_system_type: ; Offset 0x0036     #
+            db 'FAT12   '
+; #########################################
+
+; ***********************************
+; * MAIN ****************************
+; ***********************************
 main:
     MOV ax, 0
     MOV ds, ax
     MOV es, ax
     MOV ss, ax
 
-    MOV sp, 0x7C00
+    MOV sp, 0x7c00
 
     MOV [ebr_drive_number], dl
     MOV ax, 1
     MOV cl, 1
-    MOV bx, 0x7E00
-    CALL disk_read
+    MOV bx, 0x7e00
+    CALL diskRead
 
     MOV si, os_boot_msg
     CALL print
-    HLT
 
-halt:
     JMP halt
-
-
-lba_to_chs:
-    PUSH ax
-    PUSH dx
-
-   ; input : LBA index in ax
-   ; cx [bits 0-5] : sector number
-   ; cx [bits 6-15] : cylinder number
-   ; dh : head number
-
-    XOR dx, dx
-    DIV word [bdb_sectors_per_track] ; (LBA % sectors_per_track) + 1 = sector
-    INC dx ; sector
-    MOV cx, dx
-
-    XOR dx, dx
-    DIV word [bdb_heads] ; (LBA / sectors_per_track) % heads = head
-
-    MOV dh, dl ; head
-    MOV ch, al
-    SHL ah, 6 ; higher 2 bits of cylinder number
-    ; |F|E|D|C|B|A|9|8|7|6|5-0|  CX
-	;  | | | | | | | | | |	`-----	sector number
-	;  | | | | | | | |  `---------  high order 2 bits of track/cylinder
-	;   `------------------------  low order 8 bits of track/cyl number
-    OR cl, ah ; cylinder 
-    ; cyclinder = (LBA / sectors_per_track) / heads 
-
-
-    POP ax
-    MOV dl, al
-    POP ax
-
-    RET
-
-
-disk_read:
-    PUSH ax
-    PUSH bx
-    PUSH cx
-    PUSH dx
-    PUSH di
-
-    CALL lba_to_chs
-
-    MOV ah, 0x02
-    MOV di, 3   ;counter
-
-retry:
-    STC
-    INT 13h
-    jnc doneRead
-
-    call diskReset
-    DEC di
-    JNZ retry 
-
-failDiskRead:
-    MOV si, read_failure
-    CALL print
-    HLT
-    JMP halt
-
-diskReset:
-    PUSHA
-    MOV ah, 0
-    INT 13h
-    JC failDiskRead
-    POPA
-    RET
-
-doneRead:
-    POP di
-    POP dx
-    POP cx
-    POP bx
-    POP ax
-    RET
+; ***********************************
 
 print: 
+; # Print subrout/func #############################
+; 
+; INPUT :-
+;   si = pointer to Message to print
+;
+; OUTPUT:-
+;   - Message will be printed on screen
+;
+;######################################
     PUSH si
     PUSH ax
     PUSH bx
 
-print_loop:
+    print_loop:
     LODSB
     OR al, al
     JZ done_print
@@ -149,14 +119,167 @@ print_loop:
     
     JMP print_loop
 
-done_print:
+    done_print:
     pop bx
     pop ax
     pop si
     RET
+;######################################
 
-os_boot_msg: DB 'OS Bootloader Loaded Successfully!', 0x0D, 0x0A, 0
-read_failure: DB 'Disk Read Failure!', 0x0D, 0x0A, 0
 
-TIMES 510 - ($ - $$) DB 0
-DW 0AA55h
+LbaToChs:
+; ##########################################
+; # LBA to CHS conversion subrout/Func ##### 
+;
+; 	 |F|E|D|C|B|A|9|8|7|6|5-0|  CX
+;    | | | | | | | | | |	`-----	sector number
+;    `------------------------  low order 8 bits of track/cyl number
+;    | | | | | | | |  `---------  high order 2 bits of track/cylinder
+;
+; INPUT :- LBA index in ax
+;
+; OUTPUT:- 
+;   cx [bits 0-5 ]= sector number
+;   cx [bits 6-15]= cylinder
+;   dh            = head
+; ##########################################
+    PUSH ax
+    PUSH dx
+
+    ; Setting sector
+    XOR dx, dx
+        ; sector = (LBA % sectors per track) + 1
+    DIV word [bpb_sectors_per_track]       ; ax = quotient (LBA / sector per track), dx = remainder (sector - 1)
+    INC dx                  ; Sector number starts from 1
+    MOV cx, dx
+
+
+    ;setting cylinder 
+    XOR dx, dx
+    DIV word [bpb_heads]    ; ax = cylinder[LBA /(sectors per track * heads)], dx = remainder(head)
+    
+    MOV ch, al
+    SHL ah, 6   ; -| _> Refer top of LbaToChs
+    OR cl, ah   ; -|
+
+    ; setting head
+    MOV dh, dl
+
+    POP ax      ; POPing value of dx
+    MOV dl, al  ; preserving dl
+    POP ax      ; Getting ax back
+
+    RET
+; ##########################################
+
+
+diskReset:
+; ##########################################
+; # Disk Reset Subroutine ####################
+; INPUT :-
+;   AH = 00
+;   DL = drive number (0=A:, 1=2nd floppy, 80h=drive 0, 81h=drive 1)
+;
+; OUTPUT:-
+;   AH = status (see INT 13,STATUS)
+;   CF = 0 if successful
+;      = 1 if error
+;
+; NOTE  :- BIOS disk resets should be retried at least three times
+;
+; ##########################################
+    PUSHA
+    MOV ah, 0
+    STC         ; Setting Carry to later verify
+    INT 0x13
+    JC failDiskRead
+    POPA
+    RET
+; ##########################################
+
+
+diskRead:
+; ##########################################
+; # Disk Read Subroutine ###################
+;
+; INPUT :-
+;   
+;   dl          = drive number
+;   ax          = sector number
+;   cx          = number of sectors to read
+;   bx | es:bx  = pointer to buffer
+;   
+; OUTPUT:-
+;   - Will Put disk read data into memory at address pointed by `[bx]`
+;
+; ##########################################
+    PUSH ax
+    PUSH bx
+    PUSH cx
+    PUSH dx
+    PUSH di
+
+    CALL LbaToChs
+    
+    MOV ah, 0x02
+    MOV di, 3           ; counter, 3 times needed for disk retry
+
+    ; NOTE:- 
+    ;   - BIOS disk reads should be retried at least three times and the controller should be reset upon error detection
+    retry:
+        STC
+        INT 0x13
+        JNC _doneRead
+
+        CALL diskReset
+        DEC di
+        TEST di, di
+        JNZ retry
+        ; if Not read in 3 times then it should jump to failure
+        JMP failDiskRead
+
+    _doneRead:
+    POP di
+    POP dx
+    POP cx
+    POP bx
+    POP ax
+    RET
+; ###################################
+
+failDiskRead:
+; ###################################
+; # Disk failure subrout/func
+; ###################################
+    MOV si, read_failure
+    CALL print
+    JMP halt
+; ###################################
+
+
+
+halt:
+; # Halt/ END #########################
+    HLT
+    JMP halt
+;######################################
+
+msg_os_boot: DB 'OS Successfully Loaded', 0x0D, 0x0A, 0
+msg_read_failure: DB 'Disk Read Failed', 0x0D, 0x0A, 0
+msg_kernel_not_found: DB 'KERNEL.BIN not found!', 0x0D, 0x0A, 0
+file_kernel_bin: DB 'KERNEL  BIN'   ; padded acc to FAT12 convention (11 BITS)
+kernel_cluster: DW 0
+
+
+kernel_load_segment EQU 0x2000
+kernel_load_offset EQU 0
+
+sectorEnd:
+    ; Fill the rest of the sector with zeros
+    TIMES 510 - ($ - $$) db 0
+
+; Boot sector signature
+signature: 
+    dw 0xAA55
+
+buffer:
