@@ -91,9 +91,154 @@ main:
     MOV si, os_boot_msg
     CALL print
 
+    MOV bx, buffer
+    CALL load_root_dir
+
+    XOR bx, bx
+    MOV di, buffer
+    CALL searchKernelFile
+
+
+
     JMP halt
 ; ***********************************
 
+;************************************
+    ; A disk in FAT12 comprised of 4 parts/segments:
+    ; SEG 1. reserved segment   [size & desc.]= consists of 1 sector(512 bytes), have BIOS Param Block and Boot-loader 
+    ; SEG 2. FAT segment        [size & desc.]= sectors per FAT * number of FAT (9*2=18 sectors)
+    ; SEG 3. Root Dir                      ...= root dir entries * size of each entry (224 * 32 = 7168 bytes), located at 19th sector
+    ; SEG 4. DATA segment       ...        ...= (remaining space) 
+;************************************
+
+load_root_dir:
+; ###################################
+; # load root dir subrout/func ######
+; 
+; INPUT :-
+;   bx = buffer address
+;
+; OUTPUT:-
+;   - loads directory entries at address pointed by `[bx]`
+; ###################################
+    PUSH bx
+    MOV ax, [bpb_sectors_per_fat]
+    MOV bl, [bpb_number_of_fats]
+    XOR bh, bh
+    MUL bx
+    ADD ax, [bpb_reserved_sectors]  ;|-->LBA of the root dir
+    PUSH ax                         ;|-^ 
+
+    MOV ax, [bpb_root_entries]
+    SHL ax, 5       ; ax *= 32 (each root entry has 32 bytes size)
+    XOR dx, dx
+    DIV word [bpb_bytes_per_sector] ; total sectors for root dir = (num of dir entry * 32) / bytes per sector
+
+    TEST dx, dx                 ; checking remainder
+    JZ _rootDirAfter
+    INC ax                      ; Rounding OFF
+
+    _rootDirAfter:
+        MOV cl, al              ; number of sector to read for the root dir entries
+        POP ax                  ; LBA of Root dir, getting back from stack
+        MOV dl, [ebr_drive_number]
+        POP bx                  ; POPing buffer address
+        CALL diskRead
+        
+    RET 
+; ###################################
+
+; ###################################
+searchKernelFile:
+; # seacrh kernel subrout/func ######
+; INPUT :-
+;   bx = 0 (will keep the file count)
+;   di = root dir entries address [buffer]
+;
+; OUTPUT:-
+;   
+; ###################################
+    MOV si, file_kernel_bin
+    MOV cx, 11
+    PUSH di
+    REPE CMPSB              ; * REPE(repeat times `cx` if cmp equal ZF=1 and ), CMPSB(cmp ds:si and es:di and sets flags) 
+    POP di          ; getting back the current file address in root entries
+    JE _foundKernel
+
+    ADD di, 32      ; address of next file entry
+    INC bx
+    CMP bx, [bpb_root_entries]  ; Compare to check if not all files are read
+    JL searchKernelFile     ; * will Jump if comparision is less 
+
+    JMP _kernelNotFound
+
+    _foundKernel:   ; Finding associated cluster with that Kernel
+        MOV ax, [di+26]         ; Offset to first logical cluster field/entry value
+        MOV [kernel_cluster], ax
+
+        MOV ax, [bpb_reserved_sectors]  ;--------> Loading File Allocation Table
+        MOV bx, buffer                  ;-----^    to locate data for the entry
+        MOV cl, [bpb_sectors_per_fat]   ;----^
+        MOV dl, [ebr_drive_number]      ;---^
+        CALL diskRead                   ;--^
+
+        MOV bx, kernel_load_segment  ; will load Kernel at this location segment
+        MOV es, bx                   ; setting the segment
+        MOV bx, kernel_load_offset   ; setting OFFSET
+
+    _loadKernelLoop:
+        MOV ax, [kernel_cluster]
+        ADD ax, 31              ; ***
+        MOV cl, 1
+        MOV dl, [ebr_drive_number]
+        CALL diskRead
+
+        ADD bx, [bpb_bytes_per_sector]
+
+        MOV ax, [kernel_cluster]
+        MOV cx, 3
+        MUL cx
+        MOV cx, 2
+        DIV cx
+
+        MOV si, buffer
+        ADD si, ax
+        MOV ax, [ds:si]
+
+        OR  dx, dx
+        JZ _even:
+
+    _odd:
+        SHR ax, 4
+        JMP _nextClusterAfter
+
+    _even:
+        AND ax, 0x0FFF
+
+    _nextClusterAfter:
+        CMP ax, 0x0FF8
+        JAE _readFinish
+    
+        MOV [kernel_cluster], ax
+        JMP _loadKernelLoop
+
+    _readFinish:
+        MOV dl, [ebr_drive_number]
+        MOV ax, kernel_load_segment
+        MOV ds, ax
+        MOV es, ax
+
+    JMP kernel_load_segment:kernel_load_offset
+    
+    JMP halt
+
+    _kernelNotFound:
+        MOV si, msg_kernel_not_found
+        CALL print
+        ; Not Found Thing
+        RET
+
+; ###################################
 print: 
 ; # Print subrout/func #############################
 ; 
