@@ -88,7 +88,7 @@ main:
     MOV bx, 0x7e00
     CALL diskRead
 
-    MOV si, os_boot_msg
+    MOV si, msg_os_boot
     CALL print
 
     MOV bx, buffer
@@ -402,7 +402,7 @@ failDiskRead:
 ; ###################################
 ; # Disk failure subrout/func
 ; ###################################
-    MOV si, read_failure
+    MOV si, msg_read_failure
     CALL print
     JMP halt
 ; ###################################
@@ -415,7 +415,7 @@ halt:
     JMP halt
 ;######################################
 
-msg_os_boot: DB 'OS Successfully Loaded', 0x0D, 0x0A, 0
+msg_os_boot: DB 'Loading....', 0x0D, 0x0A, 0
 msg_read_failure: DB 'Disk Read Failed', 0x0D, 0x0A, 0
 msg_kernel_not_found: DB 'KERNEL.BIN not found!', 0x0D, 0x0A, 0
 file_kernel_bin: DB 'KERNEL  BIN'   ; padded acc to FAT12 convention (11 BITS)

@@ -1,14 +1,9 @@
-ORG 0x7C00
+ORG 0x0
 BITS 16
 
 ; Kernel
 main:
-    MOV ax, 0
-    ; MOV ds, ax
-    ; MOV es, ax
-    ; MOV ss, ax
 
-    MOV sp, 0x7C00
     MOV si, os_boot_msg
     CALL print
     HLT
