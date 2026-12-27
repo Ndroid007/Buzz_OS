@@ -1,12 +1,12 @@
 ORG 0x7C00
 BITS 16
 
-; Bootloader code starts here
+; Kernel
 main:
     MOV ax, 0
-    MOV ds, ax
-    MOV es, ax
-    MOV ss, ax
+    ; MOV ds, ax
+    ; MOV es, ax
+    ; MOV ss, ax
 
     MOV sp, 0x7C00
     MOV si, os_boot_msg

@@ -99,7 +99,6 @@ main:
     CALL searchKernelFile
 
 
-
     JMP halt
 ; ***********************************
 
@@ -187,26 +186,32 @@ searchKernelFile:
         MOV bx, kernel_load_offset   ; setting OFFSET
 
     _loadKernelLoop:
-        MOV ax, [kernel_cluster]
-        ADD ax, 31              ; ***
+        ; LBA_data_cluster = (reserved_seg + FAT_seg + root_dir)[33] + (cluster - 2) x (sector_per_cluster[1])
+        ; LBA_data_cluster = 33 + (cluster -2)X1 = 33 - 2 + cluster = [31 +cluster]
+        MOV ax, [kernel_cluster]    ; Current cluster that we read
+        ADD ax, 31              ; LBA_data_cluster = 31 + cluster
         MOV cl, 1
         MOV dl, [ebr_drive_number]
         CALL diskRead
 
         ADD bx, [bpb_bytes_per_sector]
 
+        ; FAT12 -> FAT entry has 12 bits -> 1.5 bytes
+        ; byte address: addr = cluster * 1.5 = ((cluster * 3)/2)
+        ;       even (no remainder) -> entry read -> [high= Lower 4 bits (addr + 1) , low= full bytes (addr)] = WORD read at {addr} OR 0x0FFFh
+        ;       odd  (remainder)    -> entry read -> Read WORD at {addr} then remove Lower nibble = WORD read at {addr} OR 0xFFF0h then SHR by 4
         MOV ax, [kernel_cluster]
         MOV cx, 3
         MUL cx
         MOV cx, 2
-        DIV cx
+        DIV cx      ; (cluster * 3)/2 = cluster * 1.5
 
         MOV si, buffer
         ADD si, ax
         MOV ax, [ds:si]
 
-        OR  dx, dx
-        JZ _even:
+        OR  dx, dx      ; checking remainder
+        JZ _even
 
     _odd:
         SHR ax, 4
@@ -237,6 +242,7 @@ searchKernelFile:
         CALL print
         ; Not Found Thing
         RET
+; ###################################
 
 ; ###################################
 print: 
