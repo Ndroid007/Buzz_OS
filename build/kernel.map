@@ -1,7 +1,7 @@
 Open Watcom Linker Version 2.0 beta Dec 28 2026 07:25:11 (32-bit)
 Copyright (c) 2002-2026 The Open Watcom Contributors. All Rights Reserved.
 Portions Copyright (c) 1985-2002 Sybase, Inc. All Rights Reserved.
-Created on:       26/12/28 20:02:15
+Created on:       26/12/29 19:54:53
 Executable Image: build/kernel.bin
 creating a RAW Binary Image executable
 
@@ -43,10 +43,10 @@ Address        Symbol
 
 Module: build/kernel/asm/main.obj(build/kernel/asm/main.obj)
 00000000       entry
-Module: build/kernel/asm/print.obj(build/kernel/asm/print.obj)
-00000010       _x86_Video_WriterCharTeletype
 Module: build/kernel/c/main.obj(build/kernel/c/main.obj)
-00000023       _cstart_
+00000010       _cstart_
+Module: build/kernel/asm/print.obj(build/kernel/asm/print.obj)
+00000016       _x86_Video_WriterCharTeletype
 Module: build/kernel/c/stdio.obj(build/kernel/c/stdio.obj)
 00000029+      putc_
 0000003c       puts_
@@ -64,13 +64,13 @@ Module          Segment               Class           Address         Size
 
 build/kernel/asm/main.obj
                 _ENTRY                CODE           00000000         00000010
-build/kernel/asm/print.obj
-                _TEXT                 CODE           00000010         00000013
 build/kernel/c/main.obj
-                _TEXT                 CODE           00000023         00000006
+                _TEXT                 CODE           00000010         00000006
                 CONST                 DATA           0000004e         00000014
                 CONST2                DATA           00000062         00000000
                 _DATA                 DATA           00000062         00000000
+build/kernel/asm/print.obj
+                _TEXT                 CODE           00000016         00000013
 build/kernel/c/stdio.obj
                 _TEXT                 CODE           00000029         00000024
                 CONST                 DATA           00000062         00000000
