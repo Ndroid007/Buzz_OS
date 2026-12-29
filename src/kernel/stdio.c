@@ -11,3 +11,7 @@ void puts(const char* s){
         s++;
     }
 }
+
+void _cdecl printf(const char* fmt, ...){
+    
+}
