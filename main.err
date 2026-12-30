@@ -1,2 +1,1 @@
-src/kernel/stdint.h(13): Warning! W138: No newline at end of file
-src/kernel/main.c(6): Warning! W138: No newline at end of file
+src/kernel/main.c(7): Warning! W138: No newline at end of file
